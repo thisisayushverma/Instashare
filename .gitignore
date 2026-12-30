@@ -1,2 +1,9 @@
 .venv
 .vscode
+Backend/__pycache__/
+Backend/.env
+*.pyc
+.env
+Backend/.env
+node_modules/
+.next/
