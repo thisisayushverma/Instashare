@@ -17,9 +17,12 @@ const SETTINGS_STORAGE_KEY = "instashare.settings.v1";
 const NAME_STORAGE_KEY = "instashare.deviceName.v1";
 const STORE_CHANGE_EVENT = "instashare:store-change";
 
+const CONFIGURED_SIGNALING_URL = process.env.NEXT_PUBLIC_SIGNALING_URL?.trim() ?? "";
+const HAS_CONFIGURED_SIGNALING = CONFIGURED_SIGNALING_URL.length > 0;
+
 function getDefaultSignalingUrl(): string {
-  if (process.env.NEXT_PUBLIC_SIGNALING_URL) {
-    return process.env.NEXT_PUBLIC_SIGNALING_URL;
+  if (HAS_CONFIGURED_SIGNALING) {
+    return CONFIGURED_SIGNALING_URL;
   }
   if (typeof window !== "undefined") {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -47,9 +50,9 @@ function normalizeSignalingUrlForHost(url: string): string {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  signalingMode: "broadcast",
-  signalingUrl: process.env.NEXT_PUBLIC_SIGNALING_URL ?? "ws://localhost:8000/ws",
-  lanOnly: true,
+  signalingMode: HAS_CONFIGURED_SIGNALING ? "websocket" : "broadcast",
+  signalingUrl: HAS_CONFIGURED_SIGNALING ? CONFIGURED_SIGNALING_URL : "ws://localhost:8000/ws",
+  lanOnly: !HAS_CONFIGURED_SIGNALING,
   autoDownload: false,
 };
 
@@ -91,9 +94,11 @@ function getClientSettings(): AppSettings {
         ? parsed.signalingUrl.trim()
         : defaultUrl;
     cachedSettingsObj = {
-      signalingMode: parsed.signalingMode === "websocket" ? "websocket" : "broadcast",
+      signalingMode: parsed.signalingMode === "websocket" || parsed.signalingMode === "broadcast"
+        ? parsed.signalingMode
+        : DEFAULT_SETTINGS.signalingMode,
       signalingUrl: normalizeSignalingUrlForHost(rawUrl),
-      lanOnly: typeof parsed.lanOnly === "boolean" ? parsed.lanOnly : true,
+      lanOnly: typeof parsed.lanOnly === "boolean" ? parsed.lanOnly : DEFAULT_SETTINGS.lanOnly,
       autoDownload: typeof parsed.autoDownload === "boolean" ? parsed.autoDownload : false,
     };
     return cachedSettingsObj;

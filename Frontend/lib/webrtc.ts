@@ -1,8 +1,11 @@
 import type { DataChannelPayload } from "@/types/share";
 
-const CHUNK_SIZE = 64 * 1024; // 64 KB
-const BUFFER_HIGH_WATER_MARK = 1024 * 1024; // 1 MB
-const BUFFER_LOW_THRESHOLD = 256 * 1024; // 256 KB
+const DEFAULT_CHUNK_SIZE = 64 * 1024; // 64 KB safe baseline
+const MAX_CHUNK_SIZE = 256 * 1024; // 256 KB fast path on Chromium
+const HEADER_RESERVE_BYTES = 256; // Room for [idLen][transferId] prefix
+const READ_BATCH_SIZE = 4 * 1024 * 1024; // Read 4 MB from disk per slice
+const BUFFER_HIGH_WATER_MARK = 8 * 1024 * 1024; // 8 MB SCTP send buffer ceiling
+const BUFFER_LOW_THRESHOLD = 2 * 1024 * 1024; // 2 MB refill threshold
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -47,13 +50,19 @@ interface QueuedSend {
   file: File;
 }
 
-function encodeChunkFrame(transferId: string, payload: Uint8Array): ArrayBuffer {
-  const idBytes = textEncoder.encode(transferId);
-  const frame = new Uint8Array(1 + idBytes.byteLength + payload.byteLength);
-  frame[0] = idBytes.byteLength;
-  frame.set(idBytes, 1);
-  frame.set(payload, 1 + idBytes.byteLength);
+function encodeChunkWithHeader(header: Uint8Array, payload: Uint8Array): ArrayBuffer {
+  const frame = new Uint8Array(header.byteLength + payload.byteLength);
+  frame.set(header, 0);
+  frame.set(payload, header.byteLength);
   return frame.buffer;
+}
+
+function buildChunkHeader(transferId: string): Uint8Array {
+  const idBytes = textEncoder.encode(transferId);
+  const header = new Uint8Array(1 + idBytes.byteLength);
+  header[0] = idBytes.byteLength;
+  header.set(idBytes, 1);
+  return header;
 }
 
 function decodeChunkFrame(buffer: ArrayBuffer): { transferId: string; chunk: Uint8Array<ArrayBuffer> } {
@@ -169,6 +178,7 @@ export class WebRTCPeerManager {
       this.callbacks.onLog("success", "DataChannel open — ready to share");
       this.callbacks.onDataChannelStateChange(channel.readyState);
       this.sendJson({ kind: "peer-info", name: this.selfName });
+      void this.logSelectedRoute();
       void this.processSendQueue();
     };
 
@@ -320,6 +330,30 @@ export class WebRTCPeerManager {
     }
   }
 
+  private async logSelectedRoute(): Promise<void> {
+    try {
+      const stats = await this.pc.getStats();
+      stats.forEach((report) => {
+        if (report.type === "candidate-pair" && report.state === "succeeded" && report.nominated) {
+          const local = stats.get(report.localCandidateId);
+          const remote = stats.get(report.remoteCandidateId);
+          const localType = local?.candidateType ?? "?";
+          const remoteType = remote?.candidateType ?? "?";
+          const proto = local?.protocol ?? "";
+          this.callbacks.onLog("info", `Active route: ${localType} ↔ ${remoteType} (${proto})`);
+        }
+      });
+    } catch {
+      // Ignore stats lookup failure
+    }
+  }
+
+  private getOptimalChunkSize(): number {
+    const sctpMax = this.pc.sctp?.maxMessageSize ?? DEFAULT_CHUNK_SIZE;
+    const rawLimit = sctpMax > 0 ? Math.min(MAX_CHUNK_SIZE, sctpMax) : DEFAULT_CHUNK_SIZE;
+    return Math.max(16 * 1024, rawLimit - HEADER_RESERVE_BYTES);
+  }
+
   private async sendSingleFile(id: string, file: File): Promise<void> {
     const channel = this.dc;
     if (!channel || channel.readyState !== "open") {
@@ -327,7 +361,9 @@ export class WebRTCPeerManager {
       return;
     }
 
-    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+    const chunkSize = this.getOptimalChunkSize();
+    const header = buildChunkHeader(id);
+    const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
     const mimeType = file.type || "application/octet-stream";
 
     this.sendJson({
@@ -363,27 +399,47 @@ export class WebRTCPeerManager {
           return;
         }
 
-        await this.waitForBufferDrain(channel);
+        // Read a larger batch (4 MB) from disk to minimize async slice overhead
+        const batchEnd = Math.min(offset + READ_BATCH_SIZE, file.size);
+        const batchBytes = new Uint8Array(await file.slice(offset, batchEnd).arrayBuffer());
+        let batchOffset = 0;
 
-        if (channel.readyState !== "open" || this.closed) {
-          this.callbacks.onOutgoingFileError(id, "Connection closed during transfer.");
-          return;
-        }
+        while (batchOffset < batchBytes.byteLength) {
+          if (this.closed || channel.readyState !== "open") {
+            this.callbacks.onOutgoingFileError(id, "Connection closed during transfer.");
+            return;
+          }
+          if (this.cancelledSendIds.has(id)) {
+            this.cancelledSendIds.delete(id);
+            this.sendJson({ kind: "file-cancel", id });
+            return;
+          }
 
-        const end = Math.min(offset + CHUNK_SIZE, file.size);
-        const sliceBuffer = await file.slice(offset, end).arrayBuffer();
-        const frame = encodeChunkFrame(id, new Uint8Array(sliceBuffer));
-        channel.send(frame);
+          if (channel.bufferedAmount > BUFFER_HIGH_WATER_MARK) {
+            await this.waitForBufferDrain(channel);
+          }
 
-        offset = end;
-        const now = performance.now();
-        if (now - lastReportAt >= 80 || offset === file.size) {
-          const dt = Math.max((now - lastReportAt) / 1000, 0.001);
-          const instantSpeed = (offset - lastReportBytes) / dt;
-          speedBps = speedBps === 0 ? instantSpeed : speedBps * 0.65 + instantSpeed * 0.35;
-          lastReportAt = now;
-          lastReportBytes = offset;
-          this.callbacks.onOutgoingFileProgress(id, offset, file.size, speedBps);
+          if (channel.readyState !== "open" || this.closed) {
+            this.callbacks.onOutgoingFileError(id, "Connection closed during transfer.");
+            return;
+          }
+
+          const sliceEnd = Math.min(batchOffset + chunkSize, batchBytes.byteLength);
+          const chunk = batchBytes.subarray(batchOffset, sliceEnd);
+          channel.send(encodeChunkWithHeader(header, chunk));
+
+          batchOffset = sliceEnd;
+          offset += chunk.byteLength;
+
+          const now = performance.now();
+          if (now - lastReportAt >= 120 || offset === file.size) {
+            const dt = Math.max((now - lastReportAt) / 1000, 0.001);
+            const instantSpeed = (offset - lastReportBytes) / dt;
+            speedBps = speedBps === 0 ? instantSpeed : speedBps * 0.65 + instantSpeed * 0.35;
+            lastReportAt = now;
+            lastReportBytes = offset;
+            this.callbacks.onOutgoingFileProgress(id, offset, file.size, speedBps);
+          }
         }
       }
 

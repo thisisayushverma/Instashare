@@ -66,6 +66,8 @@ export interface SignalingEnvelope {
     | "offer"
     | "answer"
     | "ice-candidate"
+    | "ping"
+    | "pong"
     | "error";
   roomId: string;
   from: string;

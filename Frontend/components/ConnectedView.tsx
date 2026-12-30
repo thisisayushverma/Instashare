@@ -281,7 +281,7 @@ export function ConnectedView({
                   : "Drop files here or click to browse"}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Sent directly over WebRTC in 64 KB chunks · Images, videos, PDFs, archives, any file
+              Sent directly over WebRTC DataChannel · Images, videos, PDFs, archives, any file
             </p>
           </div>
 

@@ -221,6 +221,11 @@ export class BroadcastChannelSignaling implements SignalingClient {
         break;
       }
 
+      case "pong":
+      case "ping": {
+        break;
+      }
+
       case "error": {
         this.callbacks.onLog("error", msg.message ?? "Signaling server error");
         this.callbacks.onError(msg.message ?? "Signaling error");
@@ -275,6 +280,8 @@ export class WebSocketSignaling implements SignalingClient {
   private ws: WebSocket | null = null;
   private closed = false;
   private remotePeer: PeerInfo | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private unloadHandler: (() => void) | null = null;
 
   constructor(
     private readonly url: string,
@@ -303,6 +310,26 @@ export class WebSocketSignaling implements SignalingClient {
       this.ws = socket;
       this.callbacks.onLog("info", `Connecting to signaling server: ${this.url}`);
 
+      // Notify server immediately on tab close / refresh so the room slot frees up right away
+      this.unloadHandler = () => {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try {
+            this.ws.send(
+              JSON.stringify({
+                type: "peer-left",
+                roomId: roomCode,
+                from: this.self.id,
+              })
+            );
+            this.ws.close(1000, "Page closed");
+          } catch {
+            // Ignore unload send errors
+          }
+        }
+      };
+      window.addEventListener("pagehide", this.unloadHandler);
+      window.addEventListener("beforeunload", this.unloadHandler);
+
       socket.onopen = () => {
         if (this.closed) {
           socket.close();
@@ -317,6 +344,14 @@ export class WebSocketSignaling implements SignalingClient {
           name: this.self.name,
           joinedAt: this.self.joinedAt,
         });
+        // Keep signaling socket alive during long WebRTC transfers (avoids proxy/idle timeouts)
+        this.heartbeatTimer = setInterval(() => {
+          this.send({
+            type: "ping",
+            roomId: roomCode,
+            from: this.self.id,
+          });
+        }, 25000);
         settled = true;
         resolve();
       };
@@ -422,6 +457,11 @@ export class WebSocketSignaling implements SignalingClient {
         break;
       }
 
+      case "pong":
+      case "ping": {
+        break;
+      }
+
       case "error": {
         this.callbacks.onLog("error", msg.message ?? "Signaling server error");
         this.callbacks.onError(msg.message ?? "Signaling error");
@@ -452,7 +492,15 @@ export class WebSocketSignaling implements SignalingClient {
 
   close(): void {
     if (this.closed) return;
-    this.closed = true;
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    if (this.unloadHandler) {
+      window.removeEventListener("pagehide", this.unloadHandler);
+      window.removeEventListener("beforeunload", this.unloadHandler);
+      this.unloadHandler = null;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.send({
         type: "peer-left",
@@ -460,6 +508,7 @@ export class WebSocketSignaling implements SignalingClient {
         from: this.self.id,
       });
     }
+    this.closed = true;
     this.ws?.close(1000, "User left room");
     this.ws = null;
     this.remotePeer = null;

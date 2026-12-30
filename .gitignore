@@ -1,9 +1,28 @@
-.venv
-.vscode
+# Python virtual environments
+.venv/
+venv/
+Backend/venv/
+
+# Python cache
+__pycache__/
 Backend/__pycache__/
-Backend/.env
-*.pyc
+*.py[cod]
+
+# Environment & secrets
 .env
+.env.*
+!.env.example
 Backend/.env
+Backend/.env.*
+!Backend/.env.example
+
+# Editor & OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node / Next.js / Vercel
 node_modules/
 .next/
+.vercel/
+*.log
