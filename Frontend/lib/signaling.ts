@@ -282,6 +282,7 @@ export class WebSocketSignaling implements SignalingClient {
   private remotePeer: PeerInfo | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private unloadHandler: (() => void) | null = null;
+  private visibilityHandler: (() => void) | null = null;
 
   constructor(
     private readonly url: string,
@@ -352,6 +353,16 @@ export class WebSocketSignaling implements SignalingClient {
             from: this.self.id,
           });
         }, 25000);
+        this.visibilityHandler = () => {
+          if (document.visibilityState === "visible") {
+            this.send({
+              type: "ping",
+              roomId: roomCode,
+              from: this.self.id,
+            });
+          }
+        };
+        document.addEventListener("visibilitychange", this.visibilityHandler);
         settled = true;
         resolve();
       };
@@ -378,13 +389,19 @@ export class WebSocketSignaling implements SignalingClient {
       };
 
       socket.onclose = (event) => {
+        if (this.heartbeatTimer) {
+          clearInterval(this.heartbeatTimer);
+          this.heartbeatTimer = null;
+        }
+        if (this.visibilityHandler) {
+          document.removeEventListener("visibilitychange", this.visibilityHandler);
+          this.visibilityHandler = null;
+        }
         if (!this.closed && event.code !== 1000 && settled) {
-          this.callbacks.onLog("warn", `Signaling socket closed (code ${event.code})`);
-          if (this.remotePeer) {
-            const leftId = this.remotePeer.id;
-            this.remotePeer = null;
-            this.callbacks.onPeerLeft(leftId);
-          }
+          this.callbacks.onLog(
+            "warn",
+            `Signaling socket closed (code ${event.code}). Active P2P transfer stays open.`
+          );
         }
       };
     });
@@ -500,6 +517,10 @@ export class WebSocketSignaling implements SignalingClient {
       window.removeEventListener("pagehide", this.unloadHandler);
       window.removeEventListener("beforeunload", this.unloadHandler);
       this.unloadHandler = null;
+    }
+    if (this.visibilityHandler) {
+      document.removeEventListener("visibilitychange", this.visibilityHandler);
+      this.visibilityHandler = null;
     }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.send({

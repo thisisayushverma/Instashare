@@ -149,6 +149,8 @@ export function useInstaShare() {
   const blobUrlsRef = useRef<string[]>([]);
   const remotePeerRef = useRef<PeerInfo | null>(null);
   const selfPeerRef = useRef<PeerInfo | null>(null);
+  const dcWasOpenRef = useRef(false);
+  const dcStateRef = useRef<RTCDataChannelState>("closed");
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -187,6 +189,8 @@ export function useInstaShare() {
   const tearDownRtc = useCallback(() => {
     rtcRef.current?.close();
     rtcRef.current = null;
+    dcWasOpenRef.current = false;
+    dcStateRef.current = "closed";
     setPcState("new");
     setIceState("new");
     setDcState("closed");
@@ -235,7 +239,20 @@ export function useInstaShare() {
         },
         onConnectionStateChange: (state) => setPcState(state),
         onIceStateChange: (state) => setIceState(state),
-        onDataChannelStateChange: (state) => setDcState(state),
+        onDataChannelStateChange: (state) => {
+          dcStateRef.current = state;
+          setDcState(state);
+          if (state === "open") {
+            dcWasOpenRef.current = true;
+          } else if (state === "closed" && dcWasOpenRef.current) {
+            dcWasOpenRef.current = false;
+            tearDownRtc();
+            remotePeerRef.current = null;
+            setRemotePeer(null);
+            setStage("waiting");
+            addLog("warn", "Peer disconnected — returned to waiting room (1/2).");
+          }
+        },
         onPeerInfo: (name) => {
           setRemotePeer((prev) => (prev ? { ...prev, name } : prev));
         },
@@ -417,6 +434,12 @@ export function useInstaShare() {
             }
           },
           onPeerLeft: () => {
+            // If direct WebRTC DataChannel is actively open, keep it alive
+            // (a signaling timeout or Render restart shouldn't kill an active P2P transfer)
+            if (dcStateRef.current === "open") {
+              addLog("warn", "Signaling peer left — keeping active P2P channel open.");
+              return;
+            }
             tearDownRtc();
             remotePeerRef.current = null;
             setRemotePeer(null);

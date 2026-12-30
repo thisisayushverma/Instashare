@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     MAX_PEERS_PER_ROOM: int = 2
     MAX_ROOMS: int = 50
     MAX_MESSAGE_BYTES: int = 65536
-    IDLE_TIMEOUT_SECONDS: int = 120
+    IDLE_TIMEOUT_SECONDS: int = 300
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://192.168.1.104:3000"
     RESOLVE_MDNS_LOCAL: bool = True
 
