@@ -3,18 +3,18 @@ import json
 import re
 import socket
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
+from config import settings
 from manager import RoomManager
 from schemas import SignalingMessage
 
 ROOM_RE = re.compile(r"^[A-Z0-9]{4,12}$")
 MDNS_RE = re.compile(r"\b[0-9a-fA-F-]{8,}\.local\b")
-MAX_MESSAGE_BYTES = 64 * 1024  # 64 KB cap for signaling messages
-IDLE_TIMEOUT_SECONDS = 120
 
 
 def get_lan_ip() -> str:
@@ -50,18 +50,24 @@ def resolve_mdns_candidate(
         return {**candidate, "candidate": MDNS_RE.sub(resolved_ip, raw_cand)}
     return candidate
 
-app = FastAPI()
+manager = RoomManager(
+    max_peers_per_room=settings.MAX_PEERS_PER_ROOM,
+    max_rooms=settings.MAX_ROOMS,
+)
 
-manager = RoomManager(max_peers_per_room=2, max_rooms=100)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await manager.close_all()
+
+
+app = FastAPI(title="InstaShare Signaling", lifespan=lifespan)
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://192.168.1.104:3000",
-    ],
+    allow_origins=settings.allowed_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -109,10 +115,10 @@ async def websocket_endpoint(
         while True:
             raw = await asyncio.wait_for(
                 websocket.receive_text(),
-                timeout=IDLE_TIMEOUT_SECONDS,
+                timeout=settings.IDLE_TIMEOUT_SECONDS,
             )
 
-            if len(raw.encode("utf-8")) > MAX_MESSAGE_BYTES:
+            if len(raw.encode("utf-8")) > settings.MAX_MESSAGE_BYTES:
                 await manager.safe_send(websocket, {
                     "type": "error",
                     "roomId": room_id,
@@ -147,7 +153,7 @@ async def websocket_endpoint(
                         "type": "room-full",
                         "roomId": room_id,
                         "from": "server",
-                        "message": f"Room {room_id} is full (2/2 users).",
+                        "message": f"Room {room_id} is full ({settings.MAX_PEERS_PER_ROOM}/{settings.MAX_PEERS_PER_ROOM} users).",
                     })
                     await websocket.close(code=1000, reason="Room full")
                     return
@@ -180,7 +186,7 @@ async def websocket_endpoint(
                         target_ip = target_peer.websocket.client.host
                 candidate = (
                     resolve_mdns_candidate(msg.candidate, client_ip, target_ip)
-                    if msg.type == "ice-candidate"
+                    if msg.type == "ice-candidate" and settings.RESOLVE_MDNS_LOCAL
                     else msg.candidate
                 )
                 await manager.relay(

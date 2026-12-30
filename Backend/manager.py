@@ -87,4 +87,19 @@ class RoomManager():
         # Send outside the lock so a slow device never blocks other rooms
         for peer in targets:
             await self.safe_send(peer.websocket, payload)
+
+    async def close_all(self) -> None:
+        async with self._lock:
+            sockets = [
+                peer.websocket
+                for room in self._rooms.values()
+                for peer in room.values()
+            ]
+            self._rooms.clear()
+
+        for ws in sockets:
+            try:
+                await ws.close(code=1001, reason="Server shutting down")
+            except Exception:
+                pass
     
