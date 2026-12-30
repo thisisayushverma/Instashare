@@ -2,6 +2,7 @@ import asyncio
 import json
 from dataclasses import dataclass
 from fastapi import WebSocket
+from starlette.websockets import WebSocketState
 
 @dataclass
 class Peer:
@@ -29,32 +30,51 @@ class RoomManager():
 
     async def join_room(self, room_id, peer_id, name, joined_at, ws) -> tuple[bool, list[Peer]]:
         async with self._lock:
-            try:
-                if self._rooms.get(room_id) == None:
-                    if(len(self._rooms) >= self._max_rooms) :
-                        return (False,[])
-                    else:
-                        self._rooms[room_id] = {}
-                
-                room = self._rooms[room_id]
-                if peer_id not in room and len(room) >= self._max_peers:
+            room = self._rooms.get(room_id)
+            if room is None:
+                if len(self._rooms) >= self._max_rooms:
                     return (False, [])
-                existing_peers = [p for pid, p in room.items() if pid != peer_id]
-                # 4. Save this peer inside the room
-                room[peer_id] = Peer(
-                    id=peer_id,
-                    name=name,
-                    joined_at=joined_at,
-                    websocket=ws,
-                )
-                return (True, existing_peers)
-            except Exception:
-                return (False,[])
+                room = {}
+                self._rooms[room_id] = room
 
-    async def leave_room(self,room_id:str,peer_id:str) -> list[Peer]:
+            # Evict any ghost peers whose sockets are already closed/disconnected
+            dead_ids = [
+                pid
+                for pid, peer in room.items()
+                if pid != peer_id
+                and (
+                    peer.websocket.client_state != WebSocketState.CONNECTED
+                    or peer.websocket.application_state != WebSocketState.CONNECTED
+                )
+            ]
+            for pid in dead_ids:
+                del room[pid]
+
+            if peer_id not in room and len(room) >= self._max_peers:
+                return (False, [])
+
+            existing_peers = [p for pid, p in room.items() if pid != peer_id]
+            room[peer_id] = Peer(
+                id=peer_id,
+                name=name,
+                joined_at=joined_at,
+                websocket=ws,
+            )
+            return (True, existing_peers)
+
+    async def leave_room(
+        self,
+        room_id: str,
+        peer_id: str,
+        ws: WebSocket | None = None,
+    ) -> list[Peer]:
         async with self._lock:
             room = self._rooms.get(room_id)
             if room is None or peer_id not in room:
+                return []
+
+            # Only remove if this is still the same socket (avoid kicking a new reconnect)
+            if ws is not None and room[peer_id].websocket is not ws:
                 return []
 
             del room[peer_id]

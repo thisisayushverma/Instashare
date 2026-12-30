@@ -6,7 +6,8 @@ MessageType = Literal[
     "offer",
     "answer",
     "ice-candidate",
-    "peer-left"
+    "peer-left",
+    "ping",
 ]
 
 

@@ -203,6 +203,13 @@ async def websocket_endpoint(
                     },
                 )
 
+            elif msg.type == "ping":
+                await manager.safe_send(websocket, {
+                    "type": "pong",
+                    "roomId": room_id,
+                    "from": "server",
+                })
+
             elif msg.type == "peer-left":
                 break
 
@@ -210,7 +217,7 @@ async def websocket_endpoint(
         pass
     finally:
         if joined:
-            remaining = await manager.leave_room(room_id, peer_id)
+            remaining = await manager.leave_room(room_id, peer_id, ws=websocket)
             for other in remaining:
                 await manager.safe_send(other.websocket, {
                     "type": "peer-left",
