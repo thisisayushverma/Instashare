@@ -9,6 +9,12 @@ export const metadata: Metadata = {
   title: "InstaShare — Local P2P File Sharing",
   description:
     "Share files and text directly between two devices on the same network using WebRTC DataChannels and room-based signaling.",
+  openGraph: {
+    title: "InstaShare — Local P2P File Sharing",
+    description:
+      "Share files and text directly between two devices on any platform using WebRTC DataChannels.",
+    images: ["/logo.jpg"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
