@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { AdBanner } from "@/components/AdBanner";
 import {
   AlertIcon,
   ArrowRightIcon,
@@ -253,6 +254,31 @@ export function LobbyView({
             </div>
           ))}
         </div>
+
+        {/* Ad slot (collapses cleanly when AdSense env vars are unset) */}
+        <AdBanner slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_LOBBY} className="mt-6" />
+
+        {/* Compact FAQ for clarity & AdSense review */}
+        <section className="mt-8 grid gap-3 sm:grid-cols-2">
+          {[
+            {
+              q: "Are my files uploaded to a server?",
+              a: "No. Once both peers join the room, files travel directly between browsers over encrypted WebRTC DataChannels.",
+            },
+            {
+              q: "Does it use internet data on same Wi-Fi?",
+              a: "WebRTC prefers a direct local route (host ↔ host) on the same Wi-Fi, so large file transfers stay on your router.",
+            },
+          ].map((item) => (
+            <div
+              key={item.q}
+              className="rounded-xl border border-white/[0.06] bg-[#10141c]/55 p-4"
+            >
+              <h2 className="text-xs font-medium text-slate-200">{item.q}</h2>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{item.a}</p>
+            </div>
+          ))}
+        </section>
       </div>
     </div>
   );

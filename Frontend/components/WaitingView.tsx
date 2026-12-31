@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AdBanner } from "@/components/AdBanner";
 import {
   CheckIcon,
   CopyIcon,
@@ -202,6 +203,8 @@ export function WaitingView({
             </div>
           </div>
         )}
+
+        <AdBanner slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_WAITING} />
       </div>
     </div>
   );

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
 import "./globals.css";
+
+const adsenseClientId =
+  process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim() || "ca-pub-9696046987137153";
 
 export const metadata: Metadata = {
   title: "InstaShare — Local P2P File Sharing",
@@ -10,8 +14,18 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full dark antialiased">
+      <head>
+        {adsenseClientId && (
+          <script
+            async
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
+            crossOrigin="anonymous"
+          />
+        )}
+      </head>
       <body className="min-h-full flex flex-col bg-[#090b10] text-slate-100 selection:bg-sky-500/30 selection:text-sky-100">
-        {children}
+        <div className="flex flex-1 flex-col">{children}</div>
+        <Footer />
       </body>
     </html>
   );

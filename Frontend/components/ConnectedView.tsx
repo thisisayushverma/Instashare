@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { AdBanner } from "@/components/AdBanner";
 import {
   ActivityIcon,
   AlertIcon,
@@ -691,6 +692,8 @@ export function ConnectedView({
           )}
         </aside>
       </div>
+
+      <AdBanner slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_CONNECTED} />
 
       {/* Image preview lightbox */}
       {previewItem && previewItem.blobUrl && (
