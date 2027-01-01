@@ -9,6 +9,9 @@ export function Footer() {
           <Link href="/" className="transition hover:text-slate-200">
             Home
           </Link>
+          <Link href="/blog" className="transition hover:text-slate-200">
+            Blog
+          </Link>
           <Link href="/guides" className="transition hover:text-slate-200">
             Guides
           </Link>

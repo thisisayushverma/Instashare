@@ -21,12 +21,20 @@ export function InfoPageShell({ title, subtitle, children }: InfoPageShellProps)
               InstaShare
             </span>
           </Link>
-          <Link
-            href="/"
-            className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08]"
-          >
-            Back to App
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/blog"
+              className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-slate-100"
+            >
+              Blog
+            </Link>
+            <Link
+              href="/"
+              className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08]"
+            >
+              Back to App
+            </Link>
+          </div>
         </div>
       </header>
 

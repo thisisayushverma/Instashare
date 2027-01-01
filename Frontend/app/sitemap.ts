@@ -1,12 +1,22 @@
 import type { MetadataRoute } from "next";
+import { BLOG_POSTS } from "@/data/blog";
 
 const SITE_URL = "https://instashare.online";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const routes = ["", "/guides", "/about", "/contact", "/privacy", "/terms"];
-  return routes.map((route) => ({
+  const staticRoutes = ["", "/blog", "/guides", "/about", "/contact", "/privacy", "/terms"];
+  const staticEntries: MetadataRoute.Sitemap = staticRoutes.map((route) => ({
     url: `${SITE_URL}${route}`,
-    changeFrequency: route === "" ? "weekly" : "monthly",
-    priority: route === "" ? 1 : route === "/guides" || route === "/about" ? 0.8 : 0.5,
+    changeFrequency: route === "" || route === "/blog" ? "daily" : "monthly",
+    priority: route === "" ? 1 : route === "/blog" || route === "/guides" ? 0.85 : 0.6,
   }));
+
+  const postEntries: MetadataRoute.Sitemap = BLOG_POSTS.map((post) => ({
+    url: `${SITE_URL}/blog/${post.slug}`,
+    lastModified: post.date,
+    changeFrequency: "weekly",
+    priority: 0.75,
+  }));
+
+  return [...staticEntries, ...postEntries];
 }

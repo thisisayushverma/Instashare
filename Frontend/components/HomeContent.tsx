@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BLOG_POSTS, formatBlogDate } from "@/data/blog";
 
 const FEATURES = [
   {
@@ -272,6 +273,40 @@ export function HomeContent() {
                 <h3 className="text-sm font-medium text-slate-100">{item.q}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">{item.a}</p>
               </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Latest from the blog */}
+        <section aria-labelledby="blog-heading" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <h2 id="blog-heading" className="text-xl font-semibold text-slate-100">
+              Latest from the blog
+            </h2>
+            <Link
+              href="/blog"
+              className="text-xs font-medium text-sky-400 transition hover:text-sky-300"
+            >
+              View all posts →
+            </Link>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {BLOG_POSTS.slice(0, 3).map((post) => (
+              <Link
+                key={post.slug}
+                href={`/blog/${post.slug}`}
+                className="flex flex-col rounded-2xl border border-white/[0.07] bg-[#10141c]/65 p-5 transition hover:border-sky-400/35"
+              >
+                <div className="text-[11px] text-slate-500">
+                  {formatBlogDate(post.date)} · {post.readTime}
+                </div>
+                <h3 className="mt-2 text-sm font-semibold leading-snug text-slate-100">
+                  {post.title}
+                </h3>
+                <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-400">
+                  {post.excerpt}
+                </p>
+              </Link>
             ))}
           </div>
         </section>

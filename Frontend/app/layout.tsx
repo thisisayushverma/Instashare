@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full dark antialiased">
+    <html lang="en" className="h-full dark antialiased" suppressHydrationWarning>
       <head>
         {adsenseClientId && (
           <script
