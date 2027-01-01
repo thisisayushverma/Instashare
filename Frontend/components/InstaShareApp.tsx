@@ -18,7 +18,7 @@ export function InstaShareApp() {
   const share = useInstaShare();
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex min-h-[calc(100vh-1rem)] flex-col">
       <Header
         stage={share.stage}
         roomCode={share.roomCode}

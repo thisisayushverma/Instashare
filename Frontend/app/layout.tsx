@@ -6,13 +6,16 @@ const adsenseClientId =
   process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim() || "ca-pub-9696046987137153";
 
 export const metadata: Metadata = {
-  title: "InstaShare — Local P2P File Sharing",
+  metadataBase: new URL("https://instashare.online"),
+  title: "InstaShare — Cross-Platform Local P2P File Sharing",
   description:
-    "Share files and text directly between two devices on the same network using WebRTC DataChannels and room-based signaling.",
+    "Share files and text directly between Windows, Mac, Linux, Android, and iOS using WebRTC DataChannels — no app install and no cloud uploads.",
   openGraph: {
-    title: "InstaShare — Local P2P File Sharing",
+    title: "InstaShare — Cross-Platform Local P2P File Sharing",
     description:
       "Share files and text directly between two devices on any platform using WebRTC DataChannels.",
+    url: "https://instashare.online",
+    siteName: "InstaShare",
     images: ["/logo.jpg"],
   },
 };
